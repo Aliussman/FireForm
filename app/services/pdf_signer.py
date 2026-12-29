@@ -17,6 +17,7 @@ from pypdf import PdfReader
 from app.core import config
 from app.core.errors.base import AppError
 from app.services import os_cert_store
+from app.services.form_filler.geometry import SIGNATURE, page_widgets
 
 logger = logging.getLogger(__name__)
 
@@ -148,27 +149,17 @@ def _find_target_signature_field(
     text_sig_candidate: tuple[str, tuple[int, tuple[float, float, float, float]]] | None = None
 
     for page_idx, page in enumerate(reader.pages):
-        annots = page.get("/Annots") or []
-        for annot_ref in annots:
-            annot = annot_ref.get_object()
-            if annot.get("/Subtype") != "/Widget":
+        for widget in page_widgets(page):
+            if not widget.field_name:
                 continue
-            parent = annot.get("/Parent")
-            parent_obj = parent.get_object() if parent is not None else None
-            ft = annot.get("/FT") or (parent_obj.get("/FT") if parent_obj else None)
-            name = annot.get("/T") or (parent_obj.get("/T") if parent_obj else None)
-            if not name:
-                continue
-            name_str = str(name)
-            rect_raw = annot.get("/Rect")
-            box = None
-            if rect_raw and len(rect_raw) == 4:
-                coords = tuple(float(v) for v in rect_raw)
-                box = (page_idx, (coords[0], coords[1], coords[2], coords[3]))
-            if ft == "/Sig":
-                return name_str, True, box
-            if "signature" in name_str.lower() and text_sig_candidate is None and box is not None:
-                text_sig_candidate = (name_str, box)
+            box = (page_idx, tuple(widget.rect))
+            if widget.field_type == SIGNATURE:
+                # pyHanko looks fields up by full name ("form1.Signature"). Given
+                # only "Signature" it signs a new invisible field instead.
+                return widget.field_name, True, box
+            own_name = widget.field_name.rpartition(".")[2]
+            if "signature" in own_name.lower() and text_sig_candidate is None:
+                text_sig_candidate = (own_name, box)
 
     if text_sig_candidate is not None:
         return text_sig_candidate[0], False, text_sig_candidate[1]
