@@ -113,10 +113,10 @@ class BundleManifest(BaseModel):
             )
         return value
 
-    @field_validator("version")
+    @field_validator("version", mode="before")
     @classmethod
-    def _check_version(cls, value: int) -> int:
-        if value != BUNDLE_VERSION:
+    def _check_version(cls, value: Any) -> int:
+        if isinstance(value, bool) or not isinstance(value, int) or value != BUNDLE_VERSION:
             raise ValueError(
                 f"Unsupported bundle version {value!r}. This server supports version {BUNDLE_VERSION}."
             )
