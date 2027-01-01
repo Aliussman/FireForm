@@ -231,6 +231,12 @@ def parse_template_bundle(
         total_uncompressed = 0
 
         for info in zf.infolist():
+            # Reject encrypted entries
+            if info.flag_bits & 0x1:
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"Archive contains unsupported encrypted entry: {info.filename!r}",
+                )
             # Reject symlinks
             if stat.S_ISLNK(info.external_attr >> 16):
                 raise HTTPException(
